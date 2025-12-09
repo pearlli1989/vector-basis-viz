@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>向量基底變換視覺化 - 斜坐標系統</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Math&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+        }
+        #root {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .vector-symbol {
+            font-family: 'Noto Sans Math', 'STIX Two Math', 'Cambria Math', serif;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        const VectorBasisInteractive = () => {
+          const [basis1, setBasis1] = useState({ x: 100, y: 0 });
+          const [basis2, setBasis2] = useState({ x: 0, y: -100 });
+          const [targetCoeffs, setTargetCoeffs] = useState({ a: 2, b: 1.5 });
+          const [dragging, setDragging] = useState(null);
+          const [showCartesian, setShowCartesian] = useState(true);
+          const [showAxes, setShowAxes] = useState(true);
+          const [lineCoeffA, setLineCoeffA] = useState(1);
+          const [lineCoeffB, setLineCoeffB] = useState(1);
+          const [lineConstant, setLineConstant] = useState(1);
+          const [showLine, setShowLine] = useState(false);
+          const [language, setLanguage] = useState('zh');
+          const svgRef = useRef(null);
+
+          const translations = {
+            zh: {
+              title: '向量基底變換視覺化',
+              subtitle: '斜坐標系統互動展示',
+              basisSettings: '基底設定',
+              basisU: '基底 u (紅色)',
+              basisV: '基底 v (藍色)',
+              length: '長度',
+              angle: '角度',
+              lineEquation: '直線方程式 (斜坐標)',
+              currentEquation: '目前方程式',
+              showLine: '顯示直線',
+              hideLine: '隱藏直線',
+              showGrid: '顯示直角坐標網格',
+              hideGrid: '隱藏直角坐標網格',
+              showAxes: '顯示 x-y 座標軸',
+              hideAxes: '隱藏 x-y 座標軸',
+              vectorCoeffs: '目標向量係數',
+              coeffAlpha: '係數 α (alpha)',
+              coeffBeta: '係數 β (beta)',
+              vectorInfo: '向量資訊',
+              targetVector: '目標向量',
+              red: '紅色',
+              blue: '藍色',
+              green: '綠色',
+              unit: '單位',
+              obliqueCoords: '斜坐標',
+              cartesianCoords: '直角坐標',
+              instructions: '使用說明',
+              inst1: '拖曳紅色圓點或輸入數值來改變基底',
+              inst2: '拖曳藍色圓點或輸入數值來改變基底',
+              inst3: '整個座標網格會變形成平行四邊形的斜坐標系統',
+              inst4: '綠色向量在斜坐標中的係數固定',
+              inst5: '調整滑桿可以改變向量係數 α 和 β',
+              inst6: '輸入直線係數(如 1α + 1β = 1),直線會跟著基底線性轉換',
+              inst7: '虛線顯示兩種線性組合路徑的幾何意義',
+              inst8: '可以切換顯示/隱藏直角坐標網格和座標軸'
+            },
+            en: {
+              title: 'Vector Basis Transformation Visualization',
+              subtitle: 'Interactive Oblique Coordinate System',
+              basisSettings: 'Basis Settings',
+              basisU: 'Basis u (Red)',
+              basisV: 'Basis v (Blue)',
+              length: 'Length',
+              angle: 'Angle',
+              lineEquation: 'Line Equation (Oblique Coords)',
+              currentEquation: 'Current Equation',
+              showLine: 'Show Line',
+              hideLine: 'Hide Line',
+              showGrid: 'Show Cartesian Grid',
+              hideGrid: 'Hide Cartesian Grid',
+              showAxes: 'Show x-y Axes',
+              hideAxes: 'Hide x-y Axes',
+              vectorCoeffs: 'Target Vector Coefficients',
+              coeffAlpha: 'Coefficient α (alpha)',
+              coeffBeta: 'Coefficient β (beta)',
+              vectorInfo: 'Vector Information',
+              targetVector: 'Target Vector',
+              red: 'Red',
+              blue: 'Blue',
+              green: 'Green',
+              unit: 'units',
+              obliqueCoords: 'Oblique Coords',
+              cartesianCoords: 'Cartesian Coords',
+              instructions: 'Instructions',
+              inst1: 'Drag red point or enter values to change basis',
+              inst2: 'Drag blue point or enter values to change basis',
+              inst3: 'The coordinate grid transforms into a parallelogram oblique system',
+              inst4: 'Green vector coefficients remain fixed in oblique coordinates',
+              inst5: 'Adjust sliders to change vector coefficients α and β',
+              inst6: 'Enter line coefficients (e.g., 1α + 1β = 1), line transforms with basis',
+              inst7: 'Dashed lines show two linear combination paths',
+              inst8: 'Toggle display of Cartesian grid and axes'
+            }
+          };
+
+          const t = translations[language];
+          
+          const centerX = 300;
+          const centerY = 300;
+
+          const targetVector = {
+            x: basis1.x * targetCoeffs.a + basis2.x * targetCoeffs.b,
+            y: basis1.y * targetCoeffs.a + basis2.y * targetCoeffs.b
+          };
+
+          const standardCoords = {
+            x: targetVector.x / 50,
+            y: -targetVector.y / 50
+          };
+
+          const updateBasis1FromPolar = (length, angle) => {
+            const angleRad = (angle * Math.PI) / 180;
+            setBasis1({
+              x: length * 50 * Math.cos(angleRad),
+              y: -length * 50 * Math.sin(angleRad)
+            });
+          };
+
+          const updateBasis2FromPolar = (length, angle) => {
+            const angleRad = (angle * Math.PI) / 180;
+            setBasis2({
+              x: length * 50 * Math.cos(angleRad),
+              y: -length * 50 * Math.sin(angleRad)
+            });
+          };
+
+          const basis1Length = Math.sqrt(basis1.x * basis1.x + basis1.y * basis1.y) / 50;
+          const basis1Angle = (Math.atan2(-basis1.y, basis1.x) * 180) / Math.PI;
+          const basis2Length = Math.sqrt(basis2.x * basis2.x + basis2.y * basis2.y) / 50;
+          const basis2Angle = (Math.atan2(-basis2.y, basis2.x) * 180) / Math.PI;
+
+          const renderLine = () => {
+            if (!showLine) return null;
+            
+            const coeffAlpha = lineCoeffA;
+            const coeffBeta = lineCoeffB;
+            const c = lineConstant;
+            
+            if (coeffAlpha === 0 && coeffBeta === 0) return null;
+            
+            const points = [];
+            const range = 10;
+            
+            for (let i = -range; i <= range; i += 0.05) {
+              let alpha, beta;
+              
+              if (Math.abs(coeffBeta) > 0.001) {
+                alpha = i;
+                beta = (c - coeffAlpha * alpha) / coeffBeta;
+              } else if (Math.abs(coeffAlpha) > 0.001) {
+                beta = i;
+                alpha = c / coeffAlpha;
+              } else {
+                continue;
+              }
+              
+              const screenX = centerX + alpha * basis1.x + beta * basis2.x;
+              const screenY = centerY + alpha * basis1.y + beta * basis2.y;
+              
+              if (screenX >= -50 && screenX <= 650 && screenY >= -50 && screenY <= 650) {
+                points.push({ x: screenX, y: screenY });
+              }
+            }
+            
+            if (points.length < 2) return null;
+            
+            const pathData = 'M ' + points.map(p => p.x + ',' + p.y).join(' L ');
+            
+            return (
+              <path
+                d={pathData}
+                stroke="#CC8866"
+                strokeWidth="2.5"
+                fill="none"
+                opacity="0.8"
+              />
+            );
+          };
+
+          const handleMouseDown = (basis) => (e) => {
+            e.preventDefault();
+            setDragging(basis);
+          };
+
+          const handleMouseMove = (e) => {
+            if (!dragging || !svgRef.current) return;
+            
+            const rect = svgRef.current.getBoundingClientRect();
+            const scaleX = 600 / rect.width;
+            const scaleY = 600 / rect.height;
+            const x = (e.clientX - rect.left) * scaleX - centerX;
+            const y = (e.clientY - rect.top) * scaleY - centerY;
+            
+            if (dragging === 'basis1') {
+              setBasis1({ x, y });
+            } else if (dragging === 'basis2') {
+              setBasis2({ x, y });
+            }
+          };
+
+          const handleTouchMove = (e) => {
+            if (!dragging || !svgRef.current) return;
+            e.preventDefault();
+            
+            const touch = e.touches[0];
+            const rect = svgRef.current.getBoundingClientRect();
+            const scaleX = 600 / rect.width;
+            const scaleY = 600 / rect.height;
+            const x = (touch.clientX - rect.left) * scaleX - centerX;
+            const y = (touch.clientY - rect.top) * scaleY - centerY;
+            
+            if (dragging === 'basis1') {
+              setBasis1({ x, y });
+            } else if (dragging === 'basis2') {
+              setBasis2({ x, y });
+            }
+          };
+
+          const handleMouseUp = () => {
+            setDragging(null);
+          };
+
+          const handleTouchStart = (basis) => (e) => {
+            e.preventDefault();
+            setDragging(basis);
+          };
+
+          useEffect(() => {
+            if (dragging) {
+              window.addEventListener('mousemove', handleMouseMove);
+              window.addEventListener('mouseup', handleMouseUp);
+              window.addEventListener('touchmove', handleTouchMove, { passive: false });
+              window.addEventListener('touchend', handleMouseUp);
+              return () => {
+                window.removeEventListener('mousemove', handleMouseMove);
+                window.removeEventListener('mouseup', handleMouseUp);
+                window.removeEventListener('touchmove', handleTouchMove);
+                window.removeEventListener('touchend', handleMouseUp);
+              };
+            }
+          }, [dragging, basis1, basis2]);
+
+          const renderCartesianAxes = () => {
+            return (
+              <g>
+                <defs>
+                  <marker
+                    id="axis-arrow"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <polygon points="0 0, 8 4, 0 8" fill="#666" />
+                  </marker>
+                </defs>
+                <line x1="0" y1={centerY} x2="600" y2={centerY} stroke="#666" strokeWidth="2" opacity="0.6" markerEnd="url(#axis-arrow)"/>
+                <line x1={centerX} y1="600" x2={centerX} y2="0" stroke="#666" strokeWidth="2" opacity="0.6" markerEnd="url(#axis-arrow)"/>
+                <text x={centerX + 10} y="20" fill="#666" fontSize="14" fontWeight="bold">y</text>
+                <text x="580" y={centerY - 10} fill="#666" fontSize="14" fontWeight="bold">x</text>
+              </g>
+            );
+          };
+
+          const renderCartesianGrid = () => {
+            const lines = [];
+            const gridSize = 50;
+            const gridRange = 6;
+            
+            for (let i = -gridRange; i <= gridRange; i++) {
+              lines.push(
+                <line
+                  key={'cart-v-' + i}
+                  x1={centerX + i * gridSize}
+                  y1={0}
+                  x2={centerX + i * gridSize}
+                  y2={600}
+                  stroke="#f0f0f0"
+                  strokeWidth="1"
+                />
+              );
+              lines.push(
+                <line
+                  key={'cart-h-' + i}
+                  x1={0}
+                  y1={centerY + i * gridSize}
+                  x2={600}
+                  y2={centerY + i * gridSize}
+                  stroke="#f0f0f0"
+                  strokeWidth="1"
+                />
+              );
+            }
+            
+            return lines;
+          };
+
+          const renderObliqueGrid = () => {
+            const lines = [];
+            const gridRange = 6;
+            
+            for (let i = -gridRange; i <= gridRange; i++) {
+              const startX = centerX + i * basis1.x - gridRange * basis2.x;
+              const startY = centerY + i * basis1.y - gridRange * basis2.y;
+              const endX = centerX + i * basis1.x + gridRange * basis2.x;
+              const endY = centerY + i * basis1.y + gridRange * basis2.y;
+              
+              const isAxis = i === 0;
+              
+              lines.push(
+                <line
+                  key={'b1-' + i}
+                  x1={startX}
+                  y1={startY}
+                  x2={endX}
+                  y2={endY}
+                  stroke={isAxis ? "#CC6666" : "#CC9999"}
+                  strokeWidth={isAxis ? "2.5" : "1.25"}
+                  opacity={isAxis ? "1" : "0.75"}
+                />
+              );
+            }
+            
+            for (let i = -gridRange; i <= gridRange; i++) {
+              const startX = centerX + i * basis2.x - gridRange * basis1.x;
+              const startY = centerY + i * basis2.y - gridRange * basis1.y;
+              const endX = centerX + i * basis2.x + gridRange * basis1.x;
+              const endY = centerY + i * basis2.y + gridRange * basis1.y;
+              
+              const isAxis = i === 0;
+              
+              lines.push(
+                <line
+                  key={'b2-' + i}
+                  x1={startX}
+                  y1={startY}
+                  x2={endX}
+                  y2={endY}
+                  stroke={isAxis ? "#6666CC" : "#9999CC"}
+                  strokeWidth={isAxis ? "2.5" : "1.25"}
+                  opacity={isAxis ? "1" : "0.75"}
+                />
+              );
+            }
+            
+            return lines;
+          };
+
+          const VectorText = ({ letter, color }) => {
+            return (
+              <span style={{display: 'inline-block', position: 'relative'}}>
+                <span style={{fontStyle: 'italic', fontSize: 'inherit'}}>{letter}</span>
+                <svg width="12" height="8" style={{position: 'absolute', left: '-1px', top: '-8px', overflow: 'visible'}}>
+                  <line x1="0" y1="6" x2="10" y2="6" stroke={color || 'currentColor'} strokeWidth="1.5" strokeLinecap="round"/>
+                  <line x1="10" y1="6" x2="7.5" y2="3.5" stroke={color || 'currentColor'} strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </span>
+            );
+          };
+
+          const Arrow = ({ x, y, color, letter, onMouseDown, onTouchStart, isDraggable }) => {
+            return (
+              <g>
+                <line
+                  x1={centerX}
+                  y1={centerY}
+                  x2={centerX + x}
+                  y2={centerY + y}
+                  stroke={color}
+                  strokeWidth="3"
+                  markerEnd={'url(#arrowhead-' + color.replace('#', '') + ')'}
+                />
+                {isDraggable && (
+                  <circle
+                    cx={centerX + x}
+                    cy={centerY + y}
+                    r="12"
+                    fill={color}
+                    opacity="0.7"
+                    cursor="move"
+                    onMouseDown={onMouseDown}
+                    onTouchStart={onTouchStart}
+                    style={{ cursor: 'move' }}
+                  />
+                )}
+                <g transform={'translate(' + (centerX + x + 15) + ',' + (centerY + y - 5) + ')'}>
+                  <text
+                    x="0"
+                    y="0"
+                    fill={color}
+                    fontSize="20"
+                    fontWeight="bold"
+                    fontStyle="italic"
+                    fontFamily="Times New Roman, serif"
+                  >
+                    {letter}
+                  </text>
+                  <line
+                    x1="-1"
+                    y1="-13"
+                    x2="9"
+                    y2="-13"
+                    stroke={color}
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="9"
+                    y1="-13"
+                    x2="6.5"
+                    y2="-15.5"
+                    stroke={color}
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </g>
+              </g>
+            );
+          };
+
+          return (
+            <div className="w-full max-w-7xl mx-auto p-6 bg-white rounded-2xl shadow-2xl">
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                  <h1 className="text-3xl font-bold text-gray-800">{t.title}</h1>
+                  <h2 className="text-lg text-gray-600">{t.subtitle}</h2>
+                </div>
+                <button
+                  onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
+                  className="px-4 py-2 bg-purple-500 text-white rounded-lg font-semibold text-sm hover:bg-purple-600 transition-colors"
+                >
+                  {language === 'zh' ? 'English' : '中文'}
+                </button>
+              </div>
+              
+              <div className="flex flex-col lg:flex-row gap-6">
+                <div className="lg:w-2/3 w-full">
+                  <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4 shadow-inner">
+                    <svg
+                      ref={svgRef}
+                      viewBox="0 0 600 600"
+                      className="border-2 border-gray-400 rounded-lg bg-white w-full h-auto"
+                      style={{ cursor: dragging ? 'grabbing' : 'default', touchAction: 'none' }}
+                    >
+                      <defs>
+                        <marker
+                          id="arrowhead-CC6666"
+                          markerWidth="10"
+                          markerHeight="10"
+                          refX="9"
+                          refY="3"
+                          orient="auto"
+                        >
+                          <polygon points="0 0, 10 3, 0 6" fill="#CC6666" />
+                        </marker>
+                        <marker
+                          id="arrowhead-6666CC"
+                          markerWidth="10"
+                          markerHeight="10"
+                          refX="9"
+                          refY="3"
+                          orient="auto"
+                        >
+                          <polygon points="0 0, 10 3, 0 6" fill="#6666CC" />
+                        </marker>
+                        <marker
+                          id="arrowhead-66AA66"
+                          markerWidth="10"
+                          markerHeight="10"
+                          refX="9"
+                          refY="3"
+                          orient="auto"
+                        >
+                          <polygon points="0 0, 10 3, 0 6" fill="#66AA66" />
+                        </marker>
+                      </defs>
+                      
+                      {showCartesian && renderCartesianGrid()}
+                      {showAxes && renderCartesianAxes()}
+                      {renderObliqueGrid()}
+                      
+                      {renderLine()}
+                      
+                      <circle cx={centerX} cy={centerY} r="4" fill="#333" />
+                      
+                      <Arrow
+                        x={basis1.x}
+                        y={basis1.y}
+                        color="#CC6666"
+                        letter="u"
+                        onMouseDown={handleMouseDown('basis1')}
+                        onTouchStart={handleTouchStart('basis1')}
+                        isDraggable={true}
+                      />
+                      <Arrow
+                        x={basis2.x}
+                        y={basis2.y}
+                        color="#6666CC"
+                        letter="v"
+                        onMouseDown={handleMouseDown('basis2')}
+                        onTouchStart={handleTouchStart('basis2')}
+                        isDraggable={true}
+                      />
+                      
+                      <Arrow
+                        x={targetVector.x}
+                        y={targetVector.y}
+                        color="#66AA66"
+                        letter="w"
+                        isDraggable={false}
+                      />
+                      
+                      <line
+                        x1={centerX}
+                        y1={centerY}
+                        x2={centerX + basis1.x * targetCoeffs.a}
+                        y2={centerY + basis1.y * targetCoeffs.a}
+                        stroke="#CC6666"
+                        strokeWidth="2"
+                        strokeDasharray="5,5"
+                        opacity="0.6"
+                      />
+                      <line
+                        x1={centerX + basis1.x * targetCoeffs.a}
+                        y1={centerY + basis1.y * targetCoeffs.a}
+                        x2={centerX + targetVector.x}
+                        y2={centerY + targetVector.y}
+                        stroke="#6666CC"
+                        strokeWidth="2"
+                        strokeDasharray="5,5"
+                        opacity="0.6"
+                      />
+                      
+                      <line
+                        x1={centerX}
+                        y1={centerY}
+                        x2={centerX + basis2.x * targetCoeffs.b}
+                        y2={centerY + basis2.y * targetCoeffs.b}
+                        stroke="#6666CC"
+                        strokeWidth="2"
+                        strokeDasharray="5,5"
+                        opacity="0.6"
+                      />
+                      <line
+                        x1={centerX + basis2.x * targetCoeffs.b}
+                        y1={centerY + basis2.y * targetCoeffs.b}
+                        x2={centerX + targetVector.x}
+                        y2={centerY + targetVector.y}
+                        stroke="#CC6666"
+                        strokeWidth="2"
+                        strokeDasharray="5,5"
+                        opacity="0.6"
+                      />
+                      
+                      <g transform="translate(20, 30)">
+                        <text x="0" y="0" fill="#333" fontSize="22" fontWeight="bold" fontStyle="italic" fontFamily="'Times New Roman', serif">w</text>
+                        <line x1="-1" y1="-16" x2="8" y2="-16" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                        <line x1="8" y1="-16" x2="5.5" y2="-18.5" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                        
+                        <text x="18" y="0" fill="#333" fontSize="22" fontWeight="bold" fontFamily="'Times New Roman', serif"> = α </text>
+                        
+                        <text x="68" y="0" fill="#333" fontSize="22" fontWeight="bold" fontStyle="italic" fontFamily="'Times New Roman', serif">u</text>
+                        <line x1="67" y1="-16" x2="76" y2="-16" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                        <line x1="76" y1="-16" x2="73.5" y2="-18.5" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                        
+                        <text x="85" y="0" fill="#333" fontSize="22" fontWeight="bold" fontFamily="'Times New Roman', serif"> + β </text>
+                        
+                        <text x="138" y="0" fill="#333" fontSize="22" fontWeight="bold" fontStyle="italic" fontFamily="'Times New Roman', serif">v</text>
+                        <line x1="137" y1="-16" x2="145" y2="-16" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                        <line x1="145" y1="-16" x2="142.5" y2="-18.5" stroke="#333" strokeWidth="1.8" strokeLinecap="round"/>
+                      </g>
+                      
+                      <text
+                        x="20"
+                        y="55"
+                        fill="#666"
+                        fontSize="16"
+                        fontFamily="'Times New Roman', serif"
+                      >
+                        {'α = ' + targetCoeffs.a.toFixed(2) + ', β = ' + targetCoeffs.b.toFixed(2)}
+                      </text>
+                      
+                      <g transform="translate(20, 85)">
+                        <text x="0" y="0" fill="#CC6666" fontSize="14" fontFamily="'Times New Roman', serif" fontStyle="italic">u</text>
+                        <line x1="-1" y1="-10" x2="7" y2="-10" stroke="#CC6666" strokeWidth="1.5" strokeLinecap="round"/>
+                        <line x1="7" y1="-10" x2="5" y2="-12" stroke="#CC6666" strokeWidth="1.5" strokeLinecap="round"/>
+                        <text x="12" y="0" fill="#666" fontSize="14" fontFamily="'Times New Roman', serif">
+                          {' = (' + (basis1.x / 50).toFixed(2) + ', ' + (-basis1.y / 50).toFixed(2) + ')'}
+                        </text>
+                      </g>
+                      
+                      <g transform="translate(20, 105)">
+                        <text x="0" y="0" fill="#6666CC" fontSize="14" fontFamily="'Times New Roman', serif" fontStyle="italic">v</text>
+                        <line x1="-1" y1="-10" x2="7" y2="-10" stroke="#6666CC" strokeWidth="1.5" strokeLinecap="round"/>
+                        <line x1="7" y1="-10" x2="5" y2="-12" stroke="#6666CC" strokeWidth="1.5" strokeLinecap="round"/>
+                        <text x="12" y="0" fill="#666" fontSize="14" fontFamily="'Times New Roman', serif">
+                          {' = (' + (basis2.x / 50).toFixed(2) + ', ' + (-basis2.y / 50).toFixed(2) + ')'}
+                        </text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+
+                <div className="lg:w-1/3 w-full space-y-4">
+                  <div className="bg-gradient-to-br from-purple-50 to-white p-5 rounded-xl shadow-md border border-purple-200">
+                    <h3 className="font-bold text-xl mb-4 text-purple-800">{t.basisSettings}</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold mb-2 text-red-700">{t.basisU}</label>
+                        <div className="flex gap-2 mb-2">
+                          <div className="flex-1">
+                            <label className="text-xs text-gray-600">{t.length}:</label>
+                            <input
+                              type="number"
+                              min="0.1"
+                              max="5"
+                              step="0.1"
+                              value={basis1Length.toFixed(2)}
+                              onChange={(e) => updateBasis1FromPolar(parseFloat(e.target.value), basis1Angle)}
+                              className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <label className="text-xs text-gray-600">{t.angle}(°):</label>
+                            <input
+                              type="number"
+                              min="-180"
+                              max="180"
+                              step="1"
+                              value={basis1Angle.toFixed(1)}
+                              onChange={(e) => updateBasis1FromPolar(basis1Length, parseFloat(e.target.value))}
+                              className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold mb-2 text-blue-700">{t.basisV}</label>
+                        <div className="flex gap-2 mb-2">
+                          <div className="flex-1">
+                            <label className="text-xs text-gray-600">{t.length}:</label>
+                            <input
+                              type="number"
+                              min="0.1"
+                              max="5"
+                              step="0.1"
+                              value={basis2Length.toFixed(2)}
+                              onChange={(e) => updateBasis2FromPolar(parseFloat(e.target.value), basis2Angle)}
+                              className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <label className="text-xs text-gray-600">{t.angle}(°):</label>
+                            <input
+                              type="number"
+                              min="-180"
+                              max="180"
+                              step="1"
+                              value={basis2Angle.toFixed(1)}
+                              onChange={(e) => updateBasis2FromPolar(basis2Length, parseFloat(e.target.value))}
+                              className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t">
+                        <div className="mb-3">
+                          <label className="block text-sm font-semibold mb-2 text-orange-700">{t.lineEquation}</label>
+                          <div className="flex items-center gap-2 mb-2 text-sm">
+                            <input
+                              type="number"
+                              value={lineCoeffA}
+                              onChange={(e) => setLineCoeffA(parseFloat(e.target.value) || 0)}
+                              className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
+                              step="0.1"
+                            />
+                            <span className="font-semibold">α +</span>
+                            <input
+                              type="number"
+                              value={lineCoeffB}
+                              onChange={(e) => setLineCoeffB(parseFloat(e.target.value) || 0)}
+                              className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
+                              step="0.1"
+                            />
+                            <span className="font-semibold">β =</span>
+                            <input
+                              type="number"
+                              value={lineConstant}
+                              onChange={(e) => setLineConstant(parseFloat(e.target.value) || 0)}
+                              className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
+                              step="0.1"
+                            />
+                          </div>
+                          <div className="text-xs text-gray-600 mb-2 text-center">
+                            {t.currentEquation}: <span className="font-mono font-semibold">{lineCoeffA}α + {lineCoeffB}β = {lineConstant}</span>
+                          </div>
+                          <button
+                            onClick={() => setShowLine(!showLine)}
+                            className={'w-full py-2 px-4 rounded-lg font-semibold text-sm transition-colors ' + (showLine ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-gray-300 text-gray-700 hover:bg-gray-400')}
+                          >
+                            {showLine ? '✓ ' + t.showLine : '✗ ' + t.hideLine}
+                          </button>
+                        </div>
+                        <button
+                          onClick={() => setShowCartesian(!showCartesian)}
+                          className={'w-full py-2 px-4 rounded-lg font-semibold text-sm transition-colors mb-2 ' + (showCartesian ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-700 hover:bg-gray-400')}
+                        >
+                          {showCartesian ? '✓ ' + t.showGrid : '✗ ' + t.hideGrid}
+                        </button>
+                        <button
+                          onClick={() => setShowAxes(!showAxes)}
+                          className={'w-full py-2 px-4 rounded-lg font-semibold text-sm transition-colors ' + (showAxes ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-gray-300 text-gray-700 hover:bg-gray-400')}
+                        >
+                          {showAxes ? '✓ ' + t.showAxes : '✗ ' + t.hideAxes}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-gradient-to-br from-purple-50 to-white p-5 rounded-xl shadow-md border border-purple-200">
+                    <h3 className="font-bold text-xl mb-4 text-purple-800">{t.vectorCoeffs}</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold mb-2 text-gray-700">{t.coeffAlpha}:</label>
+                        <input
+                          type="range"
+                          min="-3"
+                          max="3"
+                          step="0.1"
+                          value={targetCoeffs.a}
+                          onChange={(e) => setTargetCoeffs({ ...targetCoeffs, a: parseFloat(e.target.value) })}
+                          className="w-full h-2 bg-purple-200 rounded-lg appearance-none cursor-pointer"
+                        />
+                        <div className="text-right">
+                          <span className="inline-block mt-1 px-3 py-1 bg-purple-100 rounded-full text-sm font-mono font-semibold text-purple-800">
+                            {targetCoeffs.a.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold mb-2 text-gray-700">{t.coeffBeta}:</label>
+                        <input
+                          type="range"
+                          min="-3"
+                          max="3"
+                          step="0.1"
+                          value={targetCoeffs.b}
+                          onChange={(e) => setTargetCoeffs({ ...targetCoeffs, b: parseFloat(e.target.value) })}
+                          className="w-full h-2 bg-purple-200 rounded-lg appearance-none cursor-pointer"
+                        />
+                        <div className="text-right">
+                          <span className="inline-block mt-1 px-3 py-1 bg-purple-100 rounded-full text-sm font-mono font-semibold text-purple-800">
+                            {targetCoeffs.b.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-gradient-to-br from-blue-50 to-white p-5 rounded-xl shadow-md border border-blue-200">
+                    <h3 className="font-bold text-xl mb-4 text-blue-800">{t.vectorInfo}</h3>
+                    <div className="space-y-3 text-sm">
+                      <div className="p-3 bg-red-50 rounded-lg border-l-4 border-red-400">
+                        <div className="font-semibold text-red-700 mb-1">
+                          {language === 'zh' ? '基底' : 'Basis'} <VectorText letter="u" color="#CC6666"/> ({t.red})
+                        </div>
+                        <div className="font-mono text-xs text-gray-700">
+                          {t.length}: {basis1Length.toFixed(2)} {t.unit}
+                        </div>
+                        <div className="font-mono text-xs text-gray-700">
+                          {t.angle}: {basis1Angle.toFixed(1)}°
+                        </div>
+                      </div>
+                      <div className="p-3 bg-blue-50 rounded-lg border-l-4 border-blue-400">
+                        <div className="font-semibold text-blue-700 mb-1">
+                          {language === 'zh' ? '基底' : 'Basis'} <VectorText letter="v" color="#6666CC"/> ({t.blue})
+                        </div>
+                        <div className="font-mono text-xs text-gray-700">
+                          {t.length}: {basis2Length.toFixed(2)} {t.unit}
+                        </div>
+                        <div className="font-mono text-xs text-gray-700">
+                          {t.angle}: {basis2Angle.toFixed(1)}°
+                        </div>
+                      </div>
+                      <div className="p-3 bg-green-50 rounded-lg border-l-4 border-green-400">
+                        <div className="font-semibold text-green-700 mb-2">
+                          {t.targetVector} <VectorText letter="w" color="#66AA66"/> ({t.green})
+                        </div>
+                        <div className="text-xs text-gray-700 mb-1">
+                          <strong>{t.obliqueCoords}:</strong> 
+                          {' '}<VectorText letter="w" color="#66AA66"/>
+                          {' = ' + targetCoeffs.a.toFixed(2) + ' '}
+                          <VectorText letter="u" color="#CC6666"/>
+                          {' + ' + targetCoeffs.b.toFixed(2) + ' '}
+                          <VectorText letter="v" color="#6666CC"/>
+                        </div>
+                        <div className="font-mono text-xs text-gray-700">
+                          <strong>{t.cartesianCoords}:</strong> {'(' + standardCoords.x.toFixed(2) + ', ' + standardCoords.y.toFixed(2) + ')'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200">
+                    <h3 className="font-bold text-base mb-2 text-blue-900">📱 {t.instructions}</h3>
+                    <ul className="text-xs text-gray-700 space-y-1 leading-relaxed">
+                      <li>🔴 <strong>{t.inst1}</strong> <VectorText letter="u" color="#CC6666"/></li>
+                      <li>🔵 <strong>{t.inst2}</strong> <VectorText letter="v" color="#6666CC"/></li>
+                      <li>📐 {t.inst3}</li>
+                      <li>🟢 {t.inst4} <VectorText letter="w" color="#66AA66"/></li>
+                      <li>📊 {t.inst5}</li>
+                      <li>🟠 {t.inst6}</li>
+                      <li>💡 {t.inst7}</li>
+                      <li>🔲 {t.inst8}</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 text-center text-xs text-gray-500">
+                <p>© 2024 向量基底互動視覺化工具 | 數學教學輔助工具</p>
+              </div>
+            </div>
+          );
+        };
+
+        ReactDOM.render(<VectorBasisInteractive />, document.getElementById('root'));
+    </script>
+</body>
+</html>
